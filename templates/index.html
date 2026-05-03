@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Attendance · Professional System (Fixed)</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- QR Scanner Library with multiple CDN fallbacks -->
+    <script>
+        const QR_LIB_URLS = [
+            'https://unpkg.com/html5-qrcode@2.3.7/minified/html5-qrcode.min.js',
+            'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.7/minified/html5-qrcode.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.7/html5-qrcode.min.js'
+        ];
+
+        function loadQRCodeLibrary(index = 0) {
+            if (index >= QR_LIB_URLS.length) {
+                console.warn('All html5-qrcode CDN sources failed. QR camera will not be available.');
+                window.QR_SCANNER_AVAILABLE = false;
+                return;
+            }
+
+            const script = document.createElement('script');
+            script.src = QR_LIB_URLS[index];
+            script.onload = () => {
+                if (typeof Html5QrcodeScanner !== 'undefined') {
+                    console.log('Loaded html5-qrcode from', QR_LIB_URLS[index]);
+                    window.QR_SCANNER_AVAILABLE = true;
+                } else {
+                    console.warn('Loaded script did not expose Html5QrcodeScanner:', QR_LIB_URLS[index]);
+                    loadQRCodeLibrary(index + 1);
+                }
+            };
+            script.onerror = () => {
+                console.warn('Failed to load html5-qrcode from', QR_LIB_URLS[index]);
+                loadQRCodeLibrary(index + 1);
+            };
+            document.head.appendChild(script);
+        }
+
+        loadQRCodeLibrary();
+
+        setTimeout(() => {
+            if (typeof Html5QrcodeScanner === 'undefined') {
+                console.warn('Html5QrcodeScanner not available, will use manual QR input only');
+                window.QR_SCANNER_AVAILABLE = false;
+            } else {
+                window.QR_SCANNER_AVAILABLE = true;
+            }
+        }, 3000);
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <style>
+        * {margin: 0;padding: 0;box-sizing: border-box;font-family: 'Inter', system-ui, -apple-system, sans-serif;}
+        body {background: #0b1c2b;min-height: 100vh;display: flex;align-items: center;justify-content: center;padding: 1.2rem;
+        }
+        .app-window {width: 1400px;max-width: 100%;background: #112b3a;border-radius: 2.5rem;box-shadow: 0 30px 60px rgba(0,0,0,0.7);border: 1px solid #2f627c;overflow: hidden;
+        }
+        .app-header {background: #09212e;padding: 1rem 2rem;display: flex;align-items: center;gap: 1.5rem;border-bottom: 1px solid #2f6a88;
+}
+        .app-header h2 {color: #e6f2fa;font-weight: 400;font-size: 1.8rem;
+
+        }
+        .badge { margin-left: auto; background: #1d5a7a;color: #c7e6ff;padding: 0.5rem 1.4rem;border-radius: 40px;font-size: 0.9rem;border: 1px solid #4790c2;}
+        .page-container {padding: 2rem 2.2rem;min-height: 550px;max-height: 70vh;overflow-y: auto;}
+        .page {display: none;animation: fade 0.2s ease;
+        }
+        .page.active {display: block;
+        }
+        @keyframes fade { from {opacity:0.3;} to {opacity:1;} }
+       .login-panel {max-width: 500px;margin: 2rem auto;background: rgba(17, 49, 68, 0.7);border-radius: 3rem;padding: 2.8rem;border: 1px solid #4081a8;
+        }
+        .login-panel h3 {color: #d4edff;font-size: 2rem;margin-bottom: 2rem;border-left: 8px solid #5fa9d9;padding-left: 1.2rem;
+        }
+        .role-selector {display: flex; gap: 1rem;margin-bottom: 2rem;
+        }
+        .role-btn {flex: 1;padding: 1rem;border: 2px solid #4081a8;background: #173e54;color: #b3defa;border-radius: 20px;cursor: pointer;font-weight: 600;transition: 0.2s;
+        }
+        .role-btn.active {background: #3987c0;border-color: #7fc9ff;color: white;
+        }
+        .form-field {margin-bottom: 1.5rem;
+        }
+        .form-field label {color: #b6dcf9;display: block;margin-bottom: 0.4rem;font-weight: 500;
+        }
+        .form-field input, .form-field select {width: 100%;background: #1b4057;border: 1px solid #3b759b;border-radius: 30px;padding: 0.9rem 1.6rem;color: white;outline: none;
+        }
+        .form-field input:focus, .form-field select:focus {border-color: #79c0ff;box-shadow: 0 0 0 3px #1f5270;
+        }
+        .btn-primary {background: #257bb5;color: white;width: 100%;border: none;padding: 1rem;border-radius: 30px;font-weight: 600;font-size: 1.1rem;
+            cursor: pointer;box-shadow: 0 6px 0 #124159;transition: 0.1s;display: flex;align-items: center;justify-content: center;gap: 0.6rem;
+        }
+        .btn-primary:active {transform: translateY(4px);box-shadow: 0 2px 0 #124159;
+        }
+        .btn-secondary {background: #435f77;color: white;border: none;padding: 0.8rem 2rem;border-radius: 30px;font-weight: 600;cursor: pointer;margin-right: 1rem;
+        }
+        .btn-success {background: #2f8c5c;
+        }
+        .btn-danger {background: #c74444;
+        }
+
+        h2 {color: #e1f0fc;margin-bottom: 1.5rem;font-weight: 400;font-size: 1.8rem;
+            border-bottom: 2px solid #3a7a9f;padding-bottom: 0.5rem;
+        }
+
+        .dashboard-grid {display: grid;grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));gap: 2rem;margin-bottom: 2rem;
+        }
+        .card {background: #1b506b;border-radius: 30px;padding: 1.5rem;border: 1px solid #3a8d9f;
+        }
+        .card h3 {color: #d4edff;margin-bottom: 1rem;font-size: 1.3rem;
+        }
+        .card-grid {display: grid;grid-template-columns: 1fr 1fr;gap: 1rem;
+        }
+        .col-full {grid-column: span 2;
+        }
+        .card-field {display: flex;flex-direction: column;gap: 0.3rem;
+        }
+        .card-field label {color: #9fccef;font-size: 0.9rem;
+        }
+        .card-field input, .card-field select {background: #173e54;border: 1px solid #3d7ca3;border-radius: 20px;
+            padding: 0.6rem 1rem;color: white;outline: none;font-size: 0.95rem;
+        }
+        .table {width: 100%;
+    background: #143c51;border-radius: 30px;border-collapse: collapse;overflow: hidden;margin-top: 1.5rem;
+        }
+        .table th {background: #1c5777;color: white;padding: 1rem;text-align: left;font-weight: 600;font-size: 0.95rem;
+        }
+        .table td {padding: 0.9rem 1rem;color: #daf0ff; border-bottom: 1px solid #286d91;font-size: 0.95rem;
+        }
+        .action-btn {color: #b3e2ff;cursor: pointer;margin-right: 0.8rem;transition: 0.1s;
+        }
+        .action-btn:hover {color: #f5c85e;
+        }
+
+        .qr-display-box {background: #1b506b;border-radius: 30px;padding: 2rem;display: flex;gap: 2rem;align-items: flex-start;
+        }
+        .qr-code-container {flex: 0 0 280px;background: white;padding: 1rem;border-radius: 20px;display: flex;align-items: center;justify-content: center;min-height: 280px;
+        }
+        .qr-info {flex: 1;
+        }
+        .qr-info h4 {color: #d4edff;margin-bottom: 0.8rem;font-size: 1.2rem;
+        }
+        .qr-info p {color: #b3defa;margin: 0.5rem 0;font-size: 0.95rem;
+        }
+
+        .scanner-box {background: #133e56;border-radius: 30px;padding: 2rem;text-align: center;margin-bottom: 2rem;
+        }
+        #qr-reader, #html5-qrcode {width: 100% !important;max-width: 500px !important;margin: 0 auto;
+        }
+        .scanner-controls {display: flex;gap: 1rem;justify-content: center;margin-top: 1.5rem;flex-wrap: wrap;
+        }
+        .btn-scan {background: #2e87b9;color: white;border: none;padding: 0.9rem 2rem;border-radius: 30px;font-weight: 600;cursor: pointer;
+        }
+        .btn-scan.stop {background: #c74444;
+        }
+        .scan-msg {margin-top: 1rem;padding: 1rem;border-radius: 20px;color: #9fccef;display: none;
+        }
+        .scan-msg.show {display: block;
+        }
+        .scan-msg.success {background: #1a4d2a;color: #7dffc4;border: 1px solid #3a8d5a;
+        }
+        .scan-msg.error {background: #4d1a1a;color: #ff9999;border: 1px solid #8d3a3a;
+        }
+
+        .nav-bar {display: none;flex-wrap: wrap;gap: 1rem;padding: 1rem 2rem; border-top: 1px solid #2c6f96; justify-content: center;
+        }
+        .nav-bar.show {display: flex;
+        }
+        .nav-btn {
+            background: #204d68;color: #cbe5fe;border: 1px solid #2d79a5;padding: 0.7rem 1.4rem;border-radius: 30px;font-weight: 500;
+            cursor: pointer;transition: 0.1s;display: inline-flex;align-items: center;gap: 0.5rem;
+        }
+        .nav-btn.active {background: #3987c0;border-color: #99d0ff;color: white;
+        }
+
+        .footer {background: #0a222f;padding: 0.8rem 2rem;border-top: 1px solid #1a5777;color: #6dadd5;font-size: 0.9rem;
+        }
+
+        .chart-container {position: relative;height: 300px;margin: 2rem 0;
+        }
+
+        .stat-card {background: #1b506b;padding: 1.5rem;border-radius: 20px;text-align: center;margin: 1rem 0;
+        }
+        .stat-card h4 {color: #b3defa;font-size: 16px;;margin-bottom: 0.5rem;
+        }
+        .stat-card .number {color: #7dffc4;font-size: 2rem;font-weight: bold;
+        }
+        .stat-card.warning .number {color: #f5c85e;
+        }
+        .stat-card.danger .number {color: #ff9999;
+        }
+        .tabs {display: flex;gap: 1rem;margin-bottom: 2rem;border-bottom: 1px solid #3a7a9f;
+        }
+        .tab-btn {background: none;border: none;color: #b3defa;padding: 1rem;cursor: pointer;font-weight: 500;border-bottom: 3px solid transparent;
+        }
+        .tab-btn.active {color: #7dffc4;border-bottom-color: #7dffc4;
+        }
+        .tab-content {display: none;
+        }
+        .tab-content.active {display: block;
+        }
+    </style>
+</head>
+<body>
+<div class="app-window">
+    <div class="app-header">
+        <i class="fas fa-qrcode" style="font-size:2.2rem;color:#7fc9ff;"></i>
+        <h2 style="margin:0;border:none;font-size:1.8rem;">QR ATTENDANCE · ENGINEERING</h2>
+        <span class="badge" id="userBadge">Login to continue</span>
+    </div>
+
+    <div class="page-container" id="pageContainer">
+        <!-- LOGIN PAGE -->
+        <div id="pageLogin" class="page active">
+            <div class="login-panel" style="text-align:center;">
+                <h3><i class="fas fa-sign-in-alt"></i> Select Role</h3>
+                <div class="role-selector">
+                    <button class="role-btn active" onclick="selectRole('teacher', event)">
+                        <i class="fas fa-chalkboard-teacher"></i> Teacher
+                    </button>
+                    <button class="role-btn" onclick="selectRole('student', event)">
+                        <i class="fas fa-graduation-cap"></i> Student
+                    </button>
+                    <button class="role-btn" onclick="selectRole('admin', event)">
+                        <i class="fas fa-shield-alt"></i> Admin
+                    </button>
+                </div>
+
+                <!-- Teacher Login -->
+                <div id="teacherLoginDiv">
+                    <div class="form-field">
+                        <label>Email</label>
+                        <input type="email" id="teacherEmail" placeholder="teacher@university.edu">
+                    </div>
+                    <div class="form-field">
+                        <label>Password</label>
+                        <input type="password" id="teacherPassword" placeholder="••••••••">
+                    </div>
+                    <button class="btn-primary" onclick="loginTeacher()"><i class="fas fa-sign-in-alt"></i> Teacher Login</button>
+                </div>
+
+                <!-- Student Login -->
+                <div id="studentLoginDiv" style="display:none;">
+                    <div class="form-field">
+                        <label>Enrollment Number</label>
+                        <input type="text" id="studentId" placeholder="e.g., ENG2021001">
+                    </div>
+                    <div class="form-field">
+                        <label>Full Name</label>
+                        <input type="text" id="studentName" placeholder="Your full name">
+                    </div>
+                    <div class="form-field">
+                        <label>Batch</label>
+                        <select id="studentBatch">
+                        </select>
+                    </div>
+                    <button class="btn-primary" onclick="loginStudent()"><i class="fas fa-sign-in-alt"></i> Student Login</button>
+                </div>
+
+                <!-- Admin Login -->
+                <div id="adminLoginDiv" style="display:none;">
+                    <div class="form-field">
+                        <label>Admin Email</label>
+                        <input type="email" id="adminEmail" placeholder="admin@university.edu">
+                    </div>
+                    <div class="form-field">
+                        <label>Password</label>
+                        <input type="password" id="adminPassword" placeholder="••••••••">
+                    </div>
+                    <button class="btn-primary" onclick="loginAdmin()"><i class="fas fa-sign-in-alt"></i> Admin Login</button>
+                </div>
+
+                <div style="margin-top:2rem;background:#083349;padding:1rem;border-radius:20px;color:#c1defa;font-size:0.9rem;">
+                    <i class="fas fa-info-circle"></i> Demo: Instant login. Data saved in browser.
+                </div>
+            </div>
+        </div>
+
+        <!-- TEACHER DASHBOARD -->
+        <div id="pageTeacher" class="page">
+            <h2><i class="fas fa-chalkboard-teacher"></i> Teacher Dashboard</h2>
+            <button class="btn-secondary" onclick="switchPage('pageTeacherAnalytics')" style="margin-bottom:1.5rem;">
+                <i class="fas fa-chart-bar"></i> Analytics & Reports
+            </button>
+
+            <div class="dashboard-grid">
+                <div class="card">
+                    <h3><i class="fas fa-plus-circle"></i> Create Lecture</h3>
+                    <div class="card-grid">
+                        <div class="card-field col-full">
+                            <label>Subject</label>
+                            <input type="text" id="lectureSubject" placeholder="e.g., Data Structures">
+                        </div>
+                        <div class="card-field col-full">
+                            <label>Topic</label>
+                            <input type="text" id="lectureTopic" placeholder="e.g., Trees & Graphs">
+                        </div>
+                        <div class="card-field">
+                            <label>Batch</label>
+                            <select id="lectureBatch"></select>
+                        </div>
+                        <div class="card-field">
+                            <label>Date</label>
+                            <input type="date" id="lectureDate">
+                        </div>
+                        <div class="card-field">
+                            <label>Time</label>
+                            <input type="time" id="lectureTime">
+                        </div>
+                        <div class="card-field">
+                            <label>Duration (min)</label>
+                            <input type="number" id="lectureDuration" value="60">
+                        </div>
+                    </div>
+                    <button class="btn-primary" style="margin-top:1.5rem;" onclick="createLecture()">
+                        <i class="fas fa-qrcode"></i> Generate QR Code
+                    </button>
+                </div>
+
+                <div class="card">
+                    <h3><i class="fas fa-users"></i> Manage Batches</h3>
+                    <div class="card-field col-full">
+                        <label>New Batch Name</label>
+                        <input type="text" id="newBatchName" placeholder="e.g., Section A, Batch 2021">
+                    </div>
+                    <div class="card-field col-full">
+                        <label>Department</label>
+                        <input type="text" id="newBatchDept" placeholder="e.g., Computer Engineering">
+                    </div>
+                    <button class="btn-primary" style="margin-top:1.5rem;" onclick="createBatch()">
+                        <i class="fas fa-plus"></i> Create Batch
+                    </button>
+                </div>
+            </div>
+
+            <h3 style="color:#e1f0fc;margin-top:2rem;"><i class="fas fa-list"></i> Your Lectures</h3>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Subject</th>
+                        <th>Topic</th>
+                        <th>Batch</th>
+                        <th>Date & Time</th>
+                        <th>Present ✅</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="teacherLecturesBody">
+                </tbody>
+            </table>
+        </div>
+
+        <!-- STUDENT SCANNER PAGE -->
+        <div id="pageStudent" class="page">
+            <h2><i class="fas fa-camera"></i> Mark Attendance</h2>
+
+            <div class="scanner-box">
+                <h3 style="color:#d4edff;margin-bottom:1rem;">📱 QR Code Scanner</h3>
+                <p style="color:#b3defa;margin-bottom:1rem;">Point your camera at the QR code displayed by your teacher</p>
+
+                <!-- QR Scanner Button -->
+                <button id="qrScanBtn" class="btn-primary" onclick="startScanner()" style="margin-bottom:1rem;">
+                    <i class="fas fa-qrcode"></i> Start QR Scanner
+                </button>
+                <button class="btn-secondary" onclick="document.getElementById('manualQRInput').focus();" style="margin-bottom:1rem;margin-left:0.5rem;">
+                    <i class="fas fa-keyboard"></i> Manual Input
+                </button>
+
+                <!-- QR Scanner Container -->
+                <div id="qrScannerContainer" style="display:none;">
+                    <div id="qr-reader" style="width:100%;max-width:400px;margin:0 auto;"></div>
+                    <div style="text-align:center;margin-top:1rem;">
+                        <button class="btn-secondary" onclick="stopScanner()">
+                            <i class="fas fa-stop"></i> Stop Scanning
+                        </button>
+                    </div>
+                </div>
+
+                <div id="scanMsg" class="scan-msg" style="display:none;margin-top:1rem;"></div>
+
+                <div class="form-field" style="margin-top:1.5rem;">
+                    <label style="color:#b6dcf9;">Manual QR Input</label>
+                    <input type="text" id="manualQRInput" placeholder="Paste QR token here, e.g. LEC82356824|UNYF0TPW" style="width:100%;background:#1b4057;border:1px solid #3b759b;border-radius:30px;padding:0.9rem 1.6rem;color:white;outline:none;" />
+                </div>
+                <button class="btn-primary" onclick="submitManualQR()" style="margin-bottom:1.5rem;">
+                    <i class="fas fa-check"></i> Submit QR Code
+                </button>
+            </div>
+
+            <h3 style="color:#e1f0fc;margin-top:2rem;"><i class="fas fa-history"></i> Your Attendance History</h3>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Subject</th>
+                        <th>Class Time</th>
+                        <th>Location</th>
+                        <th>Status</th>
+                        <th>Date</th>
+                        <th>Marked By</th>
+                    </tr>
+                </thead>
+                <tbody id="studentAttendanceBody">
+                    <tr><td colspan="6" class="wait-msg">Loading attendance records...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- TEACHER ANALYTICS PAGE -->
+        <div id="pageTeacherAnalytics" class="page">
+            <h2><i class="fas fa-chart-bar"></i> Analytics & Reports</h2>
+            <button class="btn-secondary" onclick="switchPage('pageTeacher')" style="margin-bottom:1.5rem;">
+                <i class="fas fa-arrow-left"></i> Back to Dashboard
+            </button>
+
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab('analytics-overall', event)">Overall</button>
+                <button class="tab-btn" onclick="switchTab('analytics-student', event)">By Student</button>
+                <button class="tab-btn" onclick="switchTab('analytics-export', event)">Export</button>
+            </div>
+
+            <!-- Overall Analytics -->
+            <div id="analytics-overall" class="tab-content active">
+                <div class="dashboard-grid">
+                    <div class="stat-card">
+                        <h4>Total Lectures</h4>
+                        <div class="number" id="totalLectures">0</div>
+                    </div>
+                    <div class="stat-card">
+                        <h4>Avg Attendance</h4>
+                        <div class="number" id="avgAttendance">0%</div>
+                    </div>
+                    <div class="stat-card warning">
+                        <h4>Below 75%</h4>
+                        <div class="number" id="lowAttendance">0</div>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="attendanceChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Student-wise Analytics -->
+            <div id="analytics-student" class="tab-content">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Student ID</th>
+                            <th>Name</th>
+                            <th>Batch</th>
+                            <th>Lectures</th>
+                            <th>Present</th>
+                            <th>Absent</th>
+                            <th>Attendance %</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="studentAnalyticsBody">
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Export -->
+            <div id="analytics-export" class="tab-content">
+                <div class="card">
+                    <h3><i class="fas fa-download"></i> Download Report</h3>
+                    <p style="color:#b3defa;margin:1rem 0;">Export attendance data to CSV for official records</p>
+                    <div class="card-field col-full">
+                        <label>Select Batch</label>
+                        <select id="exportBatch"></select>
+                    </div>
+                    <button class="btn-primary" style="margin-top:1.5rem;" onclick="exportToCSV()">
+                        <i class="fas fa-file-csv"></i> Export to CSV
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ADMIN DASHBOARD -->
+        <div id="pageAdmin" class="page">
+            <h2><i class="fas fa-shield-alt"></i> Admin Dashboard</h2>
+            
+            <div class="dashboard-grid">
+                <div class="card">
+                    <h3>System Overview</h3>
+                    <p style="color:#b3defa;margin:0.5rem 0;"><strong>Total Teachers:</strong> <span id="totalTeachers">0</span></p>
+                    <p style="color:#b3defa;margin:0.5rem 0;"><strong>Total Students:</strong> <span id="totalStudents">0</span></p>
+                    <p style="color:#b3defa;margin:0.5rem 0;"><strong>Total Batches:</strong> <span id="totalBatches">0</span></p>
+                    <p style="color:#b3defa;margin:0.5rem 0;"><strong>Total Lectures:</strong> <span id="adminTotalLectures">0</span></p>
+                </div>
+
+                <div class="card">
+                    <h3><i class="fas fa-users"></i> Manage Users</h3>
+                    <button class="btn-primary" onclick="showUserManagement()">
+                        <i class="fas fa-edit"></i> View Users
+                    </button>
+                </div>
+            </div>
+
+            <h3 style="color:#e1f0fc;margin-top:2rem;"><i class="fas fa-list"></i> All Batches</h3>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Batch Name</th>
+                        <th>Department</th>
+                        <th>Students</th>
+                        <th>Created Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="adminBatchesBody">
+                </tbody>
+            </table>
+
+            <h3 style="color:#e1f0fc;margin-top:2rem;"><i class="fas fa-database"></i> Data Management</h3>
+            <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+                <button class="btn-secondary btn-success" onclick="backupData()">
+                    <i class="fas fa-save"></i> Download Backup
+                </button>
+                <button class="btn-secondary btn-danger" onclick="clearAllData()">
+                    <i class="fas fa-trash"></i> Clear All Data
+                </button>
+            </div>
+        </div>
+
+        <!-- MANUAL ATTENDANCE (Teacher Override) -->
+        <div id="pageManualAttendance" class="page">
+            <h2><i class="fas fa-pen"></i> Manual Attendance</h2>
+            <button class="btn-secondary" onclick="switchPage('pageTeacher')" style="margin-bottom:1.5rem;">
+                <i class="fas fa-arrow-left"></i> Back
+            </button>
+
+            <div class="card">
+                <h3>Mark Student Present Manually</h3>
+                <div class="card-field col-full">
+                    <label>Select Lecture</label>
+                    <select id="manualLectureSelect"></select>
+                </div>
+                <div class="card-field col-full">
+                    <label>Select Student</label>
+                    <select id="manualStudentSelect"></select>
+                </div>
+                <button class="btn-primary" style="margin-top:1.5rem;" onclick="markManualAttendance()">
+                    <i class="fas fa-check-circle"></i> Mark Present
+                </button>
+            </div>
+
+            <h3 style="color:#e1f0fc;margin-top:2rem;"><i class="fas fa-list"></i> Lecture Attendance</h3>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Student</th>
+                        <th>Enrollment ID</th>
+                        <th>Scanned At</th>
+                        <th>Method</th>
+                    </tr>
+                </thead>
+                <tbody id="manualAttendanceBody">
+                </tbody>
+            </table>
+        </div>
+
+        <!-- QR DISPLAY PAGE -->
+        <div id="pageQRDisplay" class="page">
+            <h2><i class="fas fa-qrcode"></i> Lecture QR Code</h2>
+            <button class="btn-secondary" onclick="switchPage('pageTeacher')" style="margin-bottom:1.5rem;">
+                <i class="fas fa-arrow-left"></i> Back
+            </button>
+            <div class="qr-display-box">
+                <div class="qr-code-container" id="qrDisplayContainer">
+                    <div style="text-align:center;color:#5fa9d9;">
+                        <i class="fas fa-qrcode" style="font-size:5rem;"></i>
+                    </div>
+                </div>
+                <div class="qr-info">
+                    <h4 id="qrLectureSubject">—</h4>
+                    <p><strong>Topic:</strong> <span id="qrLectureTopic">—</span></p>
+                    <p><strong>Batch:</strong> <span id="qrLectureBatch">—</span></p>
+                    <p><strong>Date:</strong> <span id="qrLectureDate">—</span></p>
+                    <p><strong>Time:</strong> <span id="qrLectureTime">—</span></p>
+                    <p><strong>QR Token:</strong> <code id="qrLectureToken" style="color:#b3e2ff;background:#0a3d56;padding:0.5rem;border-radius:10px;display:block;margin-top:1rem;word-break:break-all;font-size:0.85rem;"></code></p>
+                    <div style="margin-top:1.5rem;display:flex;gap:1rem;">
+                        <button class="btn-primary" style="flex:1;" onclick="downloadLectureQR()">
+                            <i class="fas fa-download"></i> Download
+                        </button>
+                        <button class="btn-primary" style="flex:1;" onclick="printLectureQR()">
+                            <i class="fas fa-print"></i> Print
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- NAVIGATION -->
+    <div class="nav-bar" id="navBarTeacher">
+        <button class="nav-btn active" data-page="pageTeacher" onclick="switchPage('pageTeacher');updateNavActive('pageTeacher')">
+            <i class="fas fa-home"></i> Dashboard
+        </button>
+        <button class="nav-btn" data-page="pageManualAttendance" onclick="switchPage('pageManualAttendance');updateNavActive('pageManualAttendance')">
+            <i class="fas fa-pen"></i> Manual Attendance
+        </button>
+        <button class="nav-btn" onclick="logout()">
+            <i class="fas fa-sign-out-alt"></i> Logout
+        </button>
+    </div>
+
+    <div class="nav-bar" id="navBarStudent">
+        <button class="nav-btn active" data-page="pageStudent" onclick="switchPage('pageStudent');updateNavActive('pageStudent')">
+            <i class="fas fa-camera"></i> Scanner
+        </button>
+        <button class="nav-btn" onclick="logout()">
+            <i class="fas fa-sign-out-alt"></i> Logout
+        </button>
+    </div>
+
+    <div class="nav-bar" id="navBarAdmin">
+        <button class="nav-btn active" data-page="pageAdmin" onclick="switchPage('pageAdmin');updateNavActive('pageAdmin')">
+            <i class="fas fa-home"></i> Dashboard
+        </button>
+        <button class="nav-btn" onclick="logout()">
+            <i class="fas fa-sign-out-alt"></i> Logout
+        </button>
+    </div>
+
+    <div class="footer">
+        <i class="fas fa-database"></i> Lecture-based QR Attendance · Data persists in browser | v2.0 Professional Edition
+    </div>
+</div>
+
+<script>
+// ======================== DATABASE ========================
+const DB_KEY = 'qr_attendance_pro_v2';
+let db = JSON.parse(localStorage.getItem(DB_KEY) || '{"students":[],"lectures":[],"attendance":[],"batches":[],"teachers":[]}');
+
+function saveDB() {
+    localStorage.setItem(DB_KEY, JSON.stringify(db));
+}
+
+// Initialize default batch
+if (db.batches.length === 0) {
+    db.batches = [
+        { id: 'BAT001', name: 'Section A', dept: 'Computer Engineering', createdDate: new Date().toLocaleDateString() },
+        { id: 'BAT002', name: 'Section B', dept: 'Computer Engineering', createdDate: new Date().toLocaleDateString() }
+    ];
+    saveDB();
+}
+
+// ======================== SESSION ========================
+let currentUser = null;
+let currentLectureId = null;
+let html5QrcodeScanner = null;
+
+function selectRole(role, evt) {
+    if (!evt) return;
+    document.querySelectorAll('.role-btn').forEach(btn => btn.classList.remove('active'));
+    evt.target.classList.add('active');
+    
+    document.getElementById('teacherLoginDiv').style.display = role === 'teacher' ? 'block' : 'none';
+    document.getElementById('studentLoginDiv').style.display = role === 'student' ? 'block' : 'none';
+    document.getElementById('adminLoginDiv').style.display = role === 'admin' ? 'block' : 'none';
+    
+    initializeBatchSelects();
+}
+
+function initializeBatchSelects() {
+    const opts = db.batches.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+    document.getElementById('studentBatch').innerHTML = opts;
+    document.getElementById('lectureBatch').innerHTML = opts;
+    document.getElementById('exportBatch').innerHTML = opts;
+}
+
+function loginTeacher() {
+    const email = document.getElementById('teacherEmail').value.trim();
+    const password = document.getElementById('teacherPassword').value.trim();
+    if (!email || !password) return alert('Please enter email and password');
+
+    currentUser = { type: 'teacher', id: email, name: email };
+    document.getElementById('userBadge').innerHTML = `<i class="fas fa-chalkboard-teacher"></i> ${email}`;
+    document.getElementById('navBarTeacher').classList.add('show');
+    document.getElementById('navBarStudent').classList.remove('show');
+    document.getElementById('navBarAdmin').classList.remove('show');
+    initializeBatchSelects();
+    renderTeacherDashboard();
+    switchPage('pageTeacher');
+}
+
+function loginStudent() {
+    const enrollmentId = document.getElementById('studentId').value.trim();
+    const name = document.getElementById('studentName').value.trim();
+    const batchId = document.getElementById('studentBatch').value;
+
+    if (!enrollmentId || !name) return alert('Please enter enrollment ID and name');
+
+    let student = db.students.find(s => s.id === enrollmentId);
+    if (!student) {
+        student = { id: enrollmentId, name, batchId, createdDate: new Date().toLocaleDateString() };
+        db.students.push(student);
+        saveDB();
+    }
+
+    currentUser = { type: 'student', id: enrollmentId, name, batchId };
+    document.getElementById('userBadge').innerHTML = `<i class="fas fa-graduation-cap"></i> ${name}`;
+    document.getElementById('navBarStudent').classList.add('show');
+    document.getElementById('navBarTeacher').classList.remove('show');
+    document.getElementById('navBarAdmin').classList.remove('show');
+    renderStudentAttendance();
+    switchPage('pageStudent');
+}
+
+function loginAdmin() {
+    const email = document.getElementById('adminEmail').value.trim();
+    const password = document.getElementById('adminPassword').value.trim();
+    if (!email || !password) return alert('Please enter email and password');
+
+    currentUser = { type: 'admin', id: email, name: email };
+    document.getElementById('userBadge').innerHTML = `<i class="fas fa-shield-alt"></i> ${email}`;
+    document.getElementById('navBarAdmin').classList.add('show');
+    document.getElementById('navBarTeacher').classList.remove('show');
+    document.getElementById('navBarStudent').classList.remove('show');
+    renderAdminDashboard();
+    switchPage('pageAdmin');
+}
+
+function logout() {
+    currentUser = null;
+    currentLectureId = null;
+    if (html5QrcodeScanner) {
+        html5QrcodeScanner.clear().catch(() => {});
+        html5QrcodeScanner = null;
+    }
+    
+    document.getElementById('navBarTeacher').classList.remove('show');
+    document.getElementById('navBarStudent').classList.remove('show');
+    document.getElementById('navBarAdmin').classList.remove('show');
+    document.getElementById('userBadge').innerText = 'Login to continue';
+    
+    switchPage('pageLogin');
+}
+
+// ======================== NAVIGATION ========================
+function switchPage(pageId) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(pageId).classList.add('active');
+}
+
+function switchTab(tabId, evt) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    evt.target.classList.add('active');
+    
+    if (tabId === 'analytics-overall') renderAnalyticsOverall();
+    if (tabId === 'analytics-student') renderStudentAnalytics();
+}
+
+function updateNavActive(pageId) {
+    document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelector(`[data-page="${pageId}"]`)?.classList.add('active');
+}
+
+// ======================== TEACHER FUNCTIONS ========================
+function createBatch() {
+    const name = document.getElementById('newBatchName').value.trim();
+    const dept = document.getElementById('newBatchDept').value.trim();
+
+    if (!name || !dept) return alert('Please fill all fields');
+
+    const batchId = 'BAT' + Date.now().toString().slice(-6);
+    db.batches.push({ id: batchId, name, dept, createdDate: new Date().toLocaleDateString() });
+    saveDB();
+
+    alert(`✅ Batch ${name} created!`);
+    document.getElementById('newBatchName').value = '';
+    document.getElementById('newBatchDept').value = '';
+    initializeBatchSelects();
+}
+
+function createLecture() {
+    const subject = document.getElementById('lectureSubject').value.trim();
+    const topic = document.getElementById('lectureTopic').value.trim();
+    const batchId = document.getElementById('lectureBatch').value;
+    const date = document.getElementById('lectureDate').value;
+    const time = document.getElementById('lectureTime').value;
+    const duration = document.getElementById('lectureDuration').value;
+
+    if (!subject || !topic || !batchId || !date || !time) return alert('Please fill all fields');
+
+    const lectureId = 'LEC' + Date.now().toString().slice(-8);
+    const qrToken = lectureId + '|' + Math.random().toString(36).substring(2, 10).toUpperCase();
+
+    const lecture = {
+        id: lectureId,
+        teacherId: currentUser.id,
+        subject,
+        topic,
+        batchId,
+        date,
+        time,
+        duration,
+        qrToken,
+        createdDate: new Date().toLocaleString()
+    };
+
+    db.lectures.push(lecture);
+    saveDB();
+
+    currentLectureId = lectureId;
+    displayLectureQR(lecture);
+    
+    document.getElementById('lectureSubject').value = '';
+    document.getElementById('lectureTopic').value = '';
+    document.getElementById('lectureDuration').value = '60';
+
+    renderTeacherDashboard();
+    switchPage('pageQRDisplay');
+}
+
+function displayLectureQR(lecture) {
+    const batch = db.batches.find(b => b.id === lecture.batchId);
+    document.getElementById('qrLectureSubject').innerText = lecture.subject;
+    document.getElementById('qrLectureTopic').innerText = lecture.topic;
+    document.getElementById('qrLectureBatch').innerText = batch ? batch.name : '—';
+    document.getElementById('qrLectureDate').innerText = lecture.date;
+    document.getElementById('qrLectureTime').innerText = lecture.time;
+    document.getElementById('qrLectureToken').innerText = lecture.qrToken;
+
+    const container = document.getElementById('qrDisplayContainer');
+    container.innerHTML = '';
+    new QRCode(container, {
+        text: lecture.qrToken,
+        width: 220,
+        height: 220,
+        colorDark: '#000000',
+        colorLight: '#ffffff'
+    });
+
+    currentLectureId = lecture.id;
+}
+
+function downloadLectureQR() {
+    const canvas = document.querySelector('#qrDisplayContainer canvas');
+    if (!canvas) return alert('Generate QR code first');
+    const link = document.createElement('a');
+    link.href = canvas.toDataURL('image/png');
+    link.download = `lecture_qr_${currentLectureId}.png`;
+    link.click();
+}
+
+function printLectureQR() {
+    const canvas = document.querySelector('#qrDisplayContainer canvas');
+    if (!canvas) return alert('Generate QR code first');
+    const lecture = db.lectures.find(l => l.id === currentLectureId);
+    const batch = db.batches.find(b => b.id === lecture.batchId);
+    const imgData = canvas.toDataURL('image/png');
+    const win = window.open('', '', 'width=600,height=700');
+    win.document.write(`
+        <html><head><title>Lecture QR</title></head>
+        <body style="text-align:center;padding:2rem;font-family:Arial;">
+            <h2>${lecture.subject}</h2>
+            <p>${lecture.topic}</p>
+            <p>Batch: ${batch ? batch.name : '—'}</p>
+            <img src="${imgData}" style="max-width:300px;margin:2rem 0;border:2px solid #ccc;padding:1rem;">
+            <p style="font-family:monospace;word-break:break-all;font-size:12px;">${lecture.qrToken}</p>
+            <p style="font-size:11px;">Date: ${lecture.date} | Time: ${lecture.time}</p>
+        </body></html>
+    `);
+    win.document.close();
+    win.print();
+}
+
+function renderTeacherDashboard() {
+    const tbody = document.getElementById('teacherLecturesBody');
+    tbody.innerHTML = '';
+
+    const myLectures = db.lectures.filter(l => l.teacherId === currentUser.id).sort((a, b) => new Date(b.createdDate) - new Date(a.createdDate));
+
+    if (myLectures.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:2rem;color:#7fa9c9;">No lectures created yet</td></tr>';
+        return;
+    }
+
+    myLectures.forEach(lecture => {
+        const attendanceCount = db.attendance.filter(a => a.lectureId === lecture.id).length;
+        const batch = db.batches.find(b => b.id === lecture.batchId);
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${lecture.subject}</td>
+            <td>${lecture.topic}</td>
+            <td>${batch ? batch.name : '—'}</td>
+            <td>${lecture.date} ${lecture.time}</td>
+            <td><strong>${attendanceCount}</strong></td>
+            <td>
+                <span class="action-btn" title="View QR" onclick="viewLectureQR('${lecture.id}')"><i class="fas fa-qrcode"></i></span>
+                <span class="action-btn" title="Report" onclick="viewLectureAttendance('${lecture.id}')"><i class="fas fa-chart-bar"></i></span>
+            </td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+
+function viewLectureQR(lectureId) {
+    const lecture = db.lectures.find(l => l.id === lectureId);
+    if (lecture) {
+        displayLectureQR(lecture);
+        switchPage('pageQRDisplay');
+    }
+}
+
+function viewLectureAttendance(lectureId) {
+    currentLectureId = lectureId;
+    renderManualAttendance();
+    switchPage('pageManualAttendance');
+}
+
+function markManualAttendance() {
+    const lectureId = document.getElementById('manualLectureSelect').value;
+    const studentId = document.getElementById('manualStudentSelect').value;
+
+    if (!lectureId || !studentId) return alert('Please select lecture and student');
+
+    const lecture = db.lectures.find(l => l.id === lectureId);
+    const student = db.students.find(s => s.id === studentId);
+    
+    if (!lecture || !student) return alert('Lecture or student not found');
+
+    // Check if already present
+    const existing = db.attendance.find(a => a.studentId === studentId && a.lectureId === lectureId);
+    if (existing) return alert('Student already marked for this lecture');
+
+    db.attendance.push({
+        studentId,
+        studentName: student.name,
+        lectureId,
+        subject: lecture.subject,
+        topic: lecture.topic,
+        date: lecture.date,
+        scannedAt: new Date().toLocaleString(),
+        method: 'manual'
+    });
+
+    saveDB();
+    alert(`✅ ${student.name} marked present!`);
+    renderManualAttendance();
+}
+
+function renderManualAttendance() {
+    if (!currentUser) return;
+    const lectures = db.lectures.filter(l => l.teacherId === currentUser.id);
+    document.getElementById('manualLectureSelect').innerHTML = lectures.map(l => 
+        `<option value="${l.id}">${l.subject} - ${l.date}</option>`
+    ).join('');
+
+    let batchId = null;
+    if (currentLectureId) {
+        const lecture = db.lectures.find(l => l.id === currentLectureId);
+        if (lecture) batchId = lecture.batchId;
+    }
+
+    const students = batchId 
+        ? db.students.filter(s => s.batchId === batchId)
+        : db.students;
+    
+    document.getElementById('manualStudentSelect').innerHTML = students.map(s => 
+        `<option value="${s.id}">${s.name} (${s.id})</option>`
+    ).join('');
+
+    if (currentLectureId) {
+        const tbody = document.getElementById('manualAttendanceBody');
+        tbody.innerHTML = '';
+
+        const lectureAtt = db.attendance.filter(a => a.lectureId === currentLectureId);
+        lectureAtt.forEach(att => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${att.studentName}</td>
+                <td>${att.studentId}</td>
+                <td>${att.scannedAt}</td>
+                <td>${att.method === 'manual' ? '👤 Manual' : '📱 Scanned'}</td>
+            `;
+            tbody.appendChild(row);
+        });
+    }
+}
+
+// ======================== ANALYTICS ========================
+function renderAnalyticsOverall() {
+    const myLectures = db.lectures.filter(l => l.teacherId === currentUser.id);
+    const totalAtt = db.attendance.filter(a => {
+        const lec = db.lectures.find(l => l.id === a.lectureId);
+        return lec && lec.teacherId === currentUser.id;
+    });
+
+    document.getElementById('totalLectures').innerText = myLectures.length;
+
+    // students in batches of my lectures (unique)
+    const relevantStudents = db.students.filter(s => myLectures.some(l => l.batchId === s.batchId));
+    const expectedTotal = myLectures.length * relevantStudents.length;
+
+    const avgAtt = expectedTotal > 0 ? Math.round((totalAtt.length / expectedTotal) * 100) : 0;
+    document.getElementById('avgAttendance').innerText = avgAtt + '%';
+
+    const lowAttStudents = relevantStudents.filter(s => {
+        const sAtt = db.attendance.filter(a => a.studentId === s.id);
+        const sLectures = myLectures.filter(l => l.batchId === s.batchId);
+        const percentage = sLectures.length > 0 ? (sAtt.length / sLectures.length) * 100 : 0;
+        return percentage < 75;
+    }).length;
+
+    document.getElementById('lowAttendance').innerText = lowAttStudents;
+}
+
+function renderStudentAnalytics() {
+    const tbody = document.getElementById('studentAnalyticsBody');
+    tbody.innerHTML = '';
+
+    const myBatches = [...new Set(db.lectures.filter(l => l.teacherId === currentUser.id).map(l => l.batchId))];
+    const relevantStudents = db.students.filter(s => myBatches.includes(s.batchId));
+
+    relevantStudents.forEach(student => {
+        const myLectures = db.lectures.filter(l => l.batchId === student.batchId && l.teacherId === currentUser.id);
+        const attended = db.attendance.filter(a => a.studentId === student.id && db.lectures.find(l => l.id === a.lectureId && l.teacherId === currentUser.id));
+        const percentage = myLectures.length > 0 ? Math.round((attended.length / myLectures.length) * 100) : 0;
+        const status = percentage >= 75 ? '✅ Good' : percentage >= 50 ? '⚠️ Low' : '❌ Critical';
+
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${student.id}</td>
+            <td>${student.name}</td>
+            <td>${db.batches.find(b => b.id === student.batchId)?.name}</td>
+            <td>${myLectures.length}</td>
+            <td>${attended.length}</td>
+            <td>${myLectures.length - attended.length}</td>
+            <td><strong>${percentage}%</strong></td>
+            <td>${status}</td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+
+function exportToCSV() {
+    const batchId = document.getElementById('exportBatch').value;
+    const batch = db.batches.find(b => b.id === batchId);
+    const students = db.students.filter(s => s.batchId === batchId);
+    const lectures = db.lectures.filter(l => l.batchId === batchId && l.teacherId === currentUser.id);
+
+    let csv = 'Student ID,Name,';
+    lectures.forEach(l => csv += `"${l.subject.slice(0, 10)}",`);
+    csv += 'Total,Percentage\n';
+
+    students.forEach(student => {
+        csv += `${student.id},"${student.name}",`;
+        let present = 0;
+        lectures.forEach(lecture => {
+            const isPresent = db.attendance.some(a => a.studentId === student.id && a.lectureId === lecture.id);
+            csv += isPresent ? '1,' : '0,';
+            if (isPresent) present++;
+        });
+        csv += `${present},${lectures.length > 0 ? Math.round((present/lectures.length)*100) : 0}\n`;
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `attendance_${batch.name}_${new Date().toISOString().slice(0,10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+}
+
+// ======================== STUDENT SCANNING ========================
+function startScanner() {
+    if (html5QrcodeScanner) return alert('Scanner already running');
+    if (typeof Html5QrcodeScanner === 'undefined') {
+        showScanMsg('❌ QR camera not available. Use manual input instead.', 'error');
+        document.getElementById('qrScanBtn').style.display = 'inline-flex';
+        document.getElementById('manualQRInput').focus();
+        return;
+    }
+
+    try {
+        document.getElementById('qrScannerContainer').style.display = 'block';
+        document.getElementById('qrScanBtn').style.display = 'none';
+        document.getElementById('scanMsg').style.display = 'none';
+
+        html5QrcodeScanner = new Html5QrcodeScanner('qr-reader', {
+            fps: 10,
+            qrbox: { width: 350, height: 350 }
+        }, false);
+
+        html5QrcodeScanner.render(onScanSuccess, onScanError);
+    } catch (e) {
+        console.error('Failed to start scanner:', e);
+        showScanMsg('❌ Camera access denied or unavailable.', 'error');
+        document.getElementById('qrScannerContainer').style.display = 'none';
+        document.getElementById('qrScanBtn').style.display = 'inline-flex';
+    }
+}
+
+function onScanSuccess(decodedText) {
+    const lecture = db.lectures.find(l => l.qrToken === decodedText);
+    
+    if (!lecture) {
+        showScanMsg('❌ QR not found', 'error');
+        return;
+    }
+
+    if (lecture.batchId !== currentUser.batchId) {
+        showScanMsg('❌ This QR is for a different batch', 'error');
+        return;
+    }
+
+    const existing = db.attendance.find(a =>
+        a.studentId === currentUser.id &&
+        a.lectureId === lecture.id
+    );
+
+    if (existing) {
+        showScanMsg('⚠️ Already marked for this lecture', 'error');
+        return;
+    }
+
+    db.attendance.push({
+        studentId: currentUser.id,
+        studentName: currentUser.name,
+        lectureId: lecture.id,
+        subject: lecture.subject,
+        topic: lecture.topic,
+        date: lecture.date,
+        scannedAt: new Date().toLocaleString(),
+        method: 'scanned'
+    });
+
+    saveDB();
+    stopScanner();
+    showScanMsg(`✅ ${lecture.subject} marked!`, 'success');
+    renderStudentAttendance();
+}
+
+function onScanError() {}
+
+function stopScanner() {
+    if (!html5QrcodeScanner) return alert('Scanner not running');
+    
+    html5QrcodeScanner.clear().catch(() => {});
+    html5QrcodeScanner = null;
+    document.getElementById('qr-reader').innerHTML = '';
+    document.getElementById('qrScannerContainer').style.display = 'none';
+    document.getElementById('qrScanBtn').style.display = 'inline-flex';
+
+    const msg = document.getElementById('scanMsg');
+    msg.innerHTML = '<i class="fas fa-info-circle"></i> Scanner stopped';
+    msg.className = 'scan-msg show';
+}
+
+function submitManualQR() {
+    const qrInput = document.getElementById('manualQRInput').value.trim();
+    if (!qrInput) return alert('Please enter QR code');
+
+    const lecture = db.lectures.find(l => l.qrToken === qrInput);
+    if (!lecture) {
+        showScanMsg('❌ QR code not valid', 'error');
+        return;
+    }
+
+    if (lecture.batchId !== currentUser.batchId) {
+        showScanMsg('❌ QR is for different batch', 'error');
+        return;
+    }
+
+    const existing = db.attendance.find(a => a.studentId === currentUser.id && a.lectureId === lecture.id);
+    if (existing) {
+        showScanMsg('⚠️ Already marked', 'error');
+        return;
+    }
+
+    db.attendance.push({
+        studentId: currentUser.id,
+        studentName: currentUser.name,
+        lectureId: lecture.id,
+        subject: lecture.subject,
+        topic: lecture.topic,
+        date: lecture.date,
+        scannedAt: new Date().toLocaleString(),
+        method: 'manual'
+    });
+
+    saveDB();
+    showScanMsg(`✅ ${lecture.subject} marked!`, 'success');
+    document.getElementById('manualQRInput').value = '';
+    renderStudentAttendance();
+}
+
+function showScanMsg(text, type) {
+    const msg = document.getElementById('scanMsg');
+    msg.innerHTML = text;
+    msg.style.display = 'block';
+    msg.className = 'scan-msg show ' + (type === 'success' ? 'success' : 'error');
+    setTimeout(() => {
+        msg.classList.remove('show');
+        msg.style.display = 'none';
+    }, 4000);
+}
+
+function renderStudentAttendance() {
+    const tbody = document.getElementById('studentAttendanceBody');
+    tbody.innerHTML = '';
+
+    const myAtt = db.attendance.filter(a => a.studentId === currentUser.id).sort((a, b) => new Date(b.scannedAt) - new Date(a.scannedAt));
+
+    if (myAtt.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:2rem;color:#7fa9c9;">No lectures scanned yet</td></tr>';
+        return;
+    }
+
+    myAtt.forEach(att => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${att.subject}</td>
+            <td>${att.topic}</td>
+            <td>${att.date}</td>
+            <td>${att.scannedAt}</td>
+            <td>${att.method === 'manual' ? '⌨️ Manual' : '📱 Scanned'}</td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+
+// ======================== ADMIN FUNCTIONS ========================
+function renderAdminDashboard() {
+    document.getElementById('totalTeachers').innerText = [...new Set(db.lectures.map(l => l.teacherId))].length;
+    document.getElementById('totalStudents').innerText = db.students.length;
+    document.getElementById('totalBatches').innerText = db.batches.length;
+    document.getElementById('adminTotalLectures').innerText = db.lectures.length;
+
+    const tbody = document.getElementById('adminBatchesBody');
+    tbody.innerHTML = '';
+
+    db.batches.forEach(batch => {
+        const studentCount = db.students.filter(s => s.batchId === batch.id).length;
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${batch.name}</td>
+            <td>${batch.dept}</td>
+            <td>${studentCount}</td>
+            <td>${batch.createdDate}</td>
+            <td>
+                <span class="action-btn" title="Edit" onclick="editBatch('${batch.id}')"><i class="fas fa-edit"></i></span>
+                <span class="action-btn" title="Delete" onclick="deleteBatch('${batch.id}')"><i class="fas fa-trash"></i></span>
+            </td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+
+function editBatch(batchId) {
+    alert('Edit functionality coming soon');
+}
+
+function deleteBatch(batchId) {
+    if (!confirm('Delete this batch? Students will be moved to no batch.')) return;
+    db.batches = db.batches.filter(b => b.id !== batchId);
+    saveDB();
+    renderAdminDashboard();
+    initializeBatchSelects();
+}
+
+function showUserManagement() {
+    alert('User management modal would open (implement as needed)');
+}
+
+function backupData() {
+    const backup = JSON.stringify(db, null, 2);
+    const blob = new Blob([backup], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `attendance_backup_${new Date().toISOString().slice(0,10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+}
+
+function clearAllData() {
+    if (!confirm('⚠️ Delete ALL data? This cannot be undone!')) return;
+    localStorage.removeItem(DB_KEY);
+    location.reload();
+}
+
+// Initialize on load
+window.onload = function() {
+    initializeBatchSelects();
+    const now = new Date().toISOString().split('T')[0];
+    document.getElementById('lectureDate').value = now;
+};
+</script>
+</body>
+</html>
